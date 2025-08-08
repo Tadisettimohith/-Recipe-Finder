@@ -1,0 +1,380 @@
+<!-- FILE: index.html -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Interactive Recipe Finder 🍔</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#ff6b6b">
+  <style>
+    /* ---------- BASE STYLES ---------- */
+    :root{ --bg:#0f1724; --card:#0b1220; --accent:#ff6b6b; --muted:#9aa4b2; --glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial;color:#e6eef6;background:linear-gradient(180deg,#071029 0%, #07182a 60%);}
+    .app{max-width:1100px;margin:32px auto;padding:28px;border-radius:18px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 6px 30px rgba(2,6,23,0.6);backdrop-filter: blur(6px);}
+    header{display:flex;gap:16px;align-items:center}
+    .logo{width:64px;height:64px;border-radius:14px;background:linear-gradient(135deg,#ff9a76,#ff6b6b);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:28px;box-shadow:0 6px 20px rgba(255,107,107,0.28)}
+    h1{margin:0;font-size:22px}
+    p.lead{margin:4px 0 0;color:var(--muted)}
+
+    /* ---------- LAYOUT ---------- */
+    .grid{display:grid;grid-template-columns:380px 1fr;gap:20px;margin-top:18px}
+    .card{background:var(--card);padding:18px;border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.02)}
+
+    /* ---------- SEARCH / AUTOCOMPLETE ---------- */
+    .search {display:flex;flex-direction:column;gap:12px}
+    .search-row{display:flex;gap:10px}
+    input[type="text"]{flex:1;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit;outline:none;font-size:15px}
+    .btn{padding:10px 14px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--accent),#ff8f6b);color:white;font-weight:600;cursor:pointer}
+    .pill{display:inline-flex;gap:8px;flex-wrap:wrap}
+    .pill button{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:6px 10px;border-radius:999px;color:var(--muted);cursor:pointer}
+    .suggestions{background:rgba(0,0,0,0.35);padding:8px;border-radius:10px;max-height:160px;overflow:auto}
+    .suggest-item{padding:8px;border-radius:8px;cursor:pointer}
+    .suggest-item:hover{background:rgba(255,255,255,0.02)}
+
+    /* ---------- RECIPES LIST ---------- */
+    .recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+    .recipe-card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.03));padding:12px;border-radius:12px;display:flex;flex-direction:column;gap:10px}
+    .thumb{height:120px;border-radius:10px;background-size:cover;background-position:center;box-shadow:0 6px 18px rgba(0,0,0,0.5)}
+    .meta{display:flex;justify-content:space-between;align-items:center}
+    .meta small{color:var(--muted)}
+    .surprise-anim{animation:pop .9s cubic-bezier(.2,.9,.2,1)}
+    @keyframes pop{0%{transform:scale(.92);opacity:.0}50%{transform:scale(1.05);opacity:1}100%{transform:scale(1);}}
+
+    /* ---------- DETAIL PANEL ---------- */
+    .detail{display:flex;flex-direction:column;gap:12px}
+    .ingredients{display:flex;flex-wrap:wrap;gap:8px}
+    .ingredient-chip{background:rgba(255,255,255,0.03);padding:6px 10px;border-radius:8px;color:var(--muted);font-size:14px}
+    .step{padding:12px;border-radius:10px;background:rgba(255,255,255,0.02)}
+    .controls{display:flex;gap:8px}
+    .timer{font-weight:700}
+
+    /* ---------- FOOTER / INSTALL ---------- */
+    .install-banner{display:flex;align-items:center;gap:12px;padding:10px;border-radius:10px;background:linear-gradient(90deg,rgba(255,107,107,0.12),rgba(255,139,107,0.06))}
+
+    /* Responsive */
+    @media (max-width:900px){.grid{grid-template-columns:1fr}.logo{width:52px;height:52px}.app{margin:14px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">RF</div>
+      <div>
+        <h1>Interactive Recipe Finder</h1>
+        <p class="lead">Search recipes by ingredients you already have — surprise yourself, cook step-by-step, and even run offline.</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: Search & Filters -->
+      <section class="card">
+        <div class="search">
+          <label style="font-weight:600">Enter ingredients (comma separated)</label>
+          <div class="search-row">
+            <input id="ingredientInput" type="text" placeholder="e.g. tomato, eggs, cheese" autocomplete="off" />
+            <button id="addBtn" class="btn">Add</button>
+          </div>
+
+          <div class="pill" id="chips"></div>
+
+          <div style="display:flex;gap:10px;margin-top:6px">
+            <button id="searchBtn" class="btn">Search Recipes</button>
+            <button id="surpriseBtn" class="btn" style="background:linear-gradient(90deg,#7afcff,#6b9bff);">Surprise Me</button>
+          </div>
+
+          <div style="margin-top:10px">
+            <small style="color:var(--muted)">Suggestions</small>
+            <div id="suggestions" class="suggestions"></div>
+          </div>
+
+          <div style="margin-top:14px">
+            <small style="color:var(--muted)">Popular ingredients</small>
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="chipPopular">tomato</button>
+              <button class="chipPopular">eggs</button>
+              <button class="chipPopular">cheese</button>
+              <button class="chipPopular">chicken</button>
+              <button class="chipPopular">rice</button>
+              <button class="chipPopular">onion</button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- RIGHT: Results & Detail -->
+      <section style="display:flex;flex-direction:column;gap:12px">
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <strong id="resultsTitle">Popular Recipes</strong>
+            <div><small id="resultsSub" style="color:var(--muted)">Showing recommended recipes</small></div>
+          </div>
+          <div id="installArea"></div>
+        </div>
+
+        <div class="card" style="min-height:300px">
+          <div id="recipesList" class="recipes"></div>
+        </div>
+
+        <div id="detailPanel" class="card detail" style="display:none"></div>
+      </section>
+    </div>
+  </div>
+
+  <template id="recipeTemplate">
+    <div class="recipe-card">
+      <div class="thumb"></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong class="r-title"></strong>
+          <small class="time"></small>
+        </div>
+        <div class="meta"><small class="r-desc"></small></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button class="btn viewBtn">View</button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    // ---------- SAMPLE RECIPES (local, works offline) ----------
+    const RECIPES = [
+      {id:1, title:'Cheesy Tomato Omelette', time:'12m', desc:'Quick cheese & tomato omelette',
+       ingredients:['eggs','tomato','cheese','butter','salt'],
+       steps:[{text:'Crack eggs and whisk with salt',duration:30},{text:'Heat butter in pan',duration:30},{text:'Pour eggs and add tomato & cheese',duration:90},{text:'Fold and serve',duration:0}],
+       img:'linear-gradient(135deg,#ffd89b,#ff6b6b)'
+      },
+      {id:2, title:'Garlic Butter Chicken', time:'30m', desc:'Satisfying pan-seared chicken',
+       ingredients:['chicken','garlic','butter','lemon','salt','pepper'],
+       steps:[{text:'Marinate chicken with salt & pepper',duration:60},{text:'Sear chicken until golden',duration:300},{text:'Add garlic & butter, baste',duration:120},{text:'Finish with lemon',duration:10}],
+       img:'linear-gradient(135deg,#ffd6a5,#ffb4a2)'
+      },
+      {id:3, title:'Veggie Fried Rice', time:'20m', desc:'Leftover rice transformed',
+       ingredients:['rice','carrot','peas','onion','soy sauce','egg'],
+       steps:[{text:'Sauté onion & veggies',duration:90},{text:'Add rice & soy sauce',duration:120},{text:'Push rice, scramble egg then mix',duration:60}],
+       img:'linear-gradient(135deg,#c1fba4,#7ee8fa)'
+      },
+      {id:4, title:'Tomato Basil Pasta', time:'25m', desc:'Fresh and comforting',
+       ingredients:['pasta','tomato','basil','olive oil','garlic','cheese'],
+       steps:[{text:'Cook pasta',duration:600},{text:'Sauté garlic & tomatoes',duration:240},{text:'Toss pasta with basil & cheese',duration:30}],
+       img:'linear-gradient(135deg,#fbc2eb,#a6c1ee)'
+      }
+    ];
+
+    // ---------- AUTOCOMPLETE DATASET ----------
+    const ING_SUGGESTIONS = Array.from(new Set(RECIPES.flatMap(r => r.ingredients))).sort();
+
+    // ---------- UI ELEMENTS ----------
+    const input = document.getElementById('ingredientInput');
+    const addBtn = document.getElementById('addBtn');
+    const chips = document.getElementById('chips');
+    const suggestions = document.getElementById('suggestions');
+    const recipesList = document.getElementById('recipesList');
+    const searchBtn = document.getElementById('searchBtn');
+    const surpriseBtn = document.getElementById('surpriseBtn');
+    const resultsTitle = document.getElementById('resultsTitle');
+    const resultsSub = document.getElementById('resultsSub');
+    const detailPanel = document.getElementById('detailPanel');
+
+    let selectedIngredients = [];
+
+    // render suggestions
+    function renderSuggestions(filter=''){
+      suggestions.innerHTML='';
+      const filtered = ING_SUGGESTIONS.filter(i=>i.includes(filter.toLowerCase()));
+      filtered.slice(0,12).forEach(i=>{
+        const d = document.createElement('div'); d.className='suggest-item'; d.textContent=i;
+        d.onclick = ()=>{ addIngredient(i); input.value=''; renderSuggestions(); }
+        suggestions.appendChild(d);
+      });
+      if(!filtered.length){ suggestions.innerHTML='<div style="color:var(--muted);padding:8px">No suggestions</div>' }
+    }
+
+    input.addEventListener('input',e=>renderSuggestions(e.target.value));
+
+    function addIngredient(ing){
+      ing = ing.trim().toLowerCase(); if(!ing) return;
+      if(selectedIngredients.includes(ing)) return;
+      selectedIngredients.push(ing); updateChips();
+    }
+
+    addBtn.onclick = ()=>{ addIngredient(input.value); input.value=''; renderSuggestions(); }
+
+    function updateChips(){
+      chips.innerHTML='';
+      selectedIngredients.forEach((c,idx)=>{
+        const b = document.createElement('button'); b.className='ingredient-chip'; b.textContent=c;
+        b.onclick = ()=>{ selectedIngredients.splice(idx,1); updateChips(); }
+        chips.appendChild(b);
+      });
+    }
+
+    // popular ingredient buttons
+    document.querySelectorAll('.chipPopular').forEach(b=>b.addEventListener('click',()=>{ addIngredient(b.textContent); }))
+
+    // SEARCH handler
+    searchBtn.onclick = ()=>{
+      const matches = findRecipes(selectedIngredients);
+      resultsTitle.textContent = matches.length?`Found ${matches.length} recipe(s)`:'No recipes found';
+      resultsSub.textContent = selectedIngredients.length?`Based on: ${selectedIngredients.join(', ')}`:'Showing recommended recipes';
+      renderRecipes(matches.length?matches:RECIPES);
+    }
+
+    // Surprise Me
+    surpriseBtn.onclick = ()=>{
+      const r = RECIPES[Math.floor(Math.random()*RECIPES.length)];
+      // little animation
+      surpriseBtn.classList.add('surprise-anim');
+      setTimeout(()=>surpriseBtn.classList.remove('surprise-anim'),900);
+      showDetail(r);
+      // flash a confetti-like pulse
+      const pulse = document.createElement('div'); pulse.style.cssText='position:fixed;inset:0;pointer-events:none;';
+      document.body.appendChild(pulse);
+      setTimeout(()=>document.body.removeChild(pulse),800);
+    }
+
+    // Find recipes that contain ALL selected ingredients (subset matching)
+    function findRecipes(ings){
+      if(!ings.length) return RECIPES;
+      return RECIPES.filter(r=>ings.every(i=>r.ingredients.includes(i)));
+    }
+
+    // Render recipe cards
+    function renderRecipes(list){
+      recipesList.innerHTML='';
+      list.forEach(r=>{
+        const t = document.getElementById('recipeTemplate').content.cloneNode(true);
+        t.querySelector('.thumb').style.background = r.img;
+        t.querySelector('.r-title').textContent = r.title;
+        t.querySelector('.r-desc').textContent = r.desc;
+        t.querySelector('.time').textContent = r.time;
+        t.querySelector('.viewBtn').onclick = ()=> showDetail(r);
+        recipesList.appendChild(t);
+      });
+    }
+
+    // Show detail panel with step-by-step mode
+    function showDetail(r){
+      detailPanel.style.display='flex'; detailPanel.innerHTML='';
+      const h = document.createElement('div'); h.style.display='flex'; h.style.justifyContent='space-between';
+      h.innerHTML = `<div><h2 style=\"margin:0\">${r.title}</h2><small style=\"color:var(--muted)\">${r.desc} • ${r.time}</small></div>`;
+      detailPanel.appendChild(h);
+
+      const ingWrap = document.createElement('div'); ingWrap.className='ingredients';
+      r.ingredients.forEach(i=>{ const s=document.createElement('div'); s.className='ingredient-chip'; s.textContent = i; ingWrap.appendChild(s); });
+      detailPanel.appendChild(ingWrap);
+
+      // Steps
+      const stepsWrap = document.createElement('div'); stepsWrap.style.display='grid'; stepsWrap.style.gap='10px';
+      r.steps.forEach((st,idx)=>{
+        const step = document.createElement('div'); step.className='step';
+        step.innerHTML = `<div style=\"display:flex;justify-content:space-between;align-items:center\"> <div><strong>Step ${idx+1}</strong></div><div class=\"timer\" id=\"timer-${idx}\">${st.duration?formatTime(st.duration):'—'}</div></div><div style=\"margin-top:8px\">${st.text}</div>`;
+
+        const controls = document.createElement('div'); controls.className='controls'; controls.style.marginTop='8px';
+        const start = document.createElement('button'); start.className='btn'; start.textContent='Start Timer';
+        const next = document.createElement('button'); next.className='btn'; next.textContent='Next Step';
+        start.onclick = ()=> startTimer(idx, st.duration, step.querySelector('.timer'));
+        next.onclick = ()=> { const nextEl = step.nextElementSibling; if(nextEl){ nextEl.scrollIntoView({behavior:'smooth',block:'center'}); } }
+        controls.appendChild(start); controls.appendChild(next);
+        step.appendChild(controls);
+        stepsWrap.appendChild(step);
+      });
+      detailPanel.appendChild(stepsWrap);
+
+      // Back & Save
+      const foot = document.createElement('div'); foot.style.display='flex'; foot.style.justifyContent='flex-end'; foot.style.gap='8px'; foot.style.marginTop='6px';
+      const back = document.createElement('button'); back.className='btn'; back.textContent='Close'; back.onclick=()=>{detailPanel.style.display='none'}
+      foot.appendChild(back);
+      detailPanel.appendChild(foot);
+
+      // scroll into view
+      detailPanel.scrollIntoView({behavior:'smooth',block:'center'});
+    }
+
+    // Timer logic (counts seconds)
+    const runningTimers = {};
+    function startTimer(idx, seconds, displayEl){
+      if(!seconds || seconds<=0) return; // nothing to do
+      if(runningTimers[idx]){ clearInterval(runningTimers[idx]); }
+      let t = seconds;
+      displayEl.textContent = formatTime(t);
+      runningTimers[idx] = setInterval(()=>{
+        t--;
+        if(t<=0){ clearInterval(runningTimers[idx]); displayEl.textContent='Done ✅'; playBeep(); }
+        else displayEl.textContent = formatTime(t);
+      },1000);
+    }
+    function formatTime(s){ if(s<60) return s+"s"; const m = Math.floor(s/60); const sec = s%60; return m+"m " + (sec?sec+"s":""); }
+
+    function playBeep(){ const a = new Audio(); // tiny beep using data uri (short)
+      a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA='; a.play().catch(()=>{});
+    }
+
+    // INIT
+    renderSuggestions(); renderRecipes(RECIPES);
+
+    // PWA: handle install prompt
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e)=>{
+      e.preventDefault(); deferredPrompt = e;
+      const area = document.getElementById('installArea'); area.innerHTML = '<div class="install-banner"><div style="font-weight:700">Install Recipe Finder</div><div style="flex:1"></div><button id="installBtn" class="btn">Install</button></div>';
+      document.getElementById('installBtn').onclick = async ()=>{
+        deferredPrompt.prompt(); const choice = await deferredPrompt.userChoice; deferredPrompt = null; document.getElementById('installArea').innerHTML='';
+      }
+    });
+
+    // register service worker
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.register('service-worker.js').then(()=>console.log('SW registered')).catch(()=>console.warn('SW reg failed'));
+    }
+
+    // Offline-first fetch for recipe data (example) — in this project we keep RECIPES local
+
+    // small UX: pressing Enter in input adds
+    input.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ addIngredient(input.value); input.value=''; renderSuggestions(); } });
+
+  </script>
+
+</body>
+</html>
+
+
+/* ---------- FILE: manifest.json ----------
+{
+  "name": "Interactive Recipe Finder",
+  "short_name": "RecipeFinder",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#071029",
+  "theme_color": "#ff6b6b",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
+*/
+
+
+/* ---------- FILE: service-worker.js ----------
+const CACHE_NAME = 'rf-cache-v1';
+const ASSETS = [
+  '/', '/index.html', '/manifest.json'
+];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(self.clients.claim());
+});
+self.addEventListener('fetch', (e) => {
+  e.respondWith(
+    caches.match(e.request).then(res => res || fetch(e.request).then(fetchRes => {
+      return caches.open(CACHE_NAME).then(cache => { cache.put(e.request, fetchRes.clone()); return fetchRes; });
+    }).catch(()=> caches.match('/index.html')))
+  );
+});
+*/
